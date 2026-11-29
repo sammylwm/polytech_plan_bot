@@ -104,7 +104,7 @@ async def profile_action(cb: CallbackQuery, state: FSMContext):
             InputRichMessage(
                 markdown=(
                     "# ✏️ Изменить группу\n\n"
-                    "Отправь номер новой группы, например **261-329**.\n\n"
+                    "Отправь номер новой группы, например **261-329** или **261-3210**.\n\n"
                     "Отмена: /cancel"
                 )
             )
@@ -138,7 +138,7 @@ async def change_group(ms: Message, state: FSMContext):
         return
     name = (ms.text or "").strip()
     if not is_valid_group_number(name):
-        await ms.answer("Отправь номер группы, например 261-329. Отмена: /cancel")
+        await ms.answer("Отправь номер группы, например 261-329 или 261-3210. Отмена: /cancel")
         return
     profile = await preferences.profile(account_id(ms, ms.from_user.id))
     if profile is None:
