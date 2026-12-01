@@ -29,6 +29,7 @@ class ProfileSettings:
     reminders_enabled: bool = True
     reminder_time: time = time(8)
     last_reminder_date: date | None = None
+    token: str = ""
 
 
 @dataclass(frozen=True)
@@ -50,6 +51,7 @@ users = Table(
     Column("id", BigInteger, primary_key=True),
     Column("telegram_id", BigInteger, nullable=False),
     Column("group_id", ForeignKey("groups.id"), nullable=False),
+    Column("token", String(512), nullable=False, server_default=""),
     Column("reminders_enabled", Boolean, nullable=False, server_default=true()),
     Column("reminder_time", Time, nullable=False, server_default="08:00:00"),
     Column("last_reminder_date", Date),
@@ -68,6 +70,7 @@ profile_query = (
         users.c.reminders_enabled,
         users.c.reminder_time,
         users.c.last_reminder_date,
+        users.c.token,
     )
     .select_from(users.join(groups))
     .order_by(users.c.id)
@@ -85,7 +88,8 @@ class PreferenceStore:
             await connection.exec_driver_sql(
                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS reminders_enabled boolean NOT NULL DEFAULT true, "
                 "ADD COLUMN IF NOT EXISTS reminder_time time NOT NULL DEFAULT '08:00:00', "
-                "ADD COLUMN IF NOT EXISTS last_reminder_date date"
+                "ADD COLUMN IF NOT EXISTS last_reminder_date date, "
+                "ADD COLUMN IF NOT EXISTS token varchar(512) NOT NULL DEFAULT ''"
             )
             await connection.exec_driver_sql(
                 "CREATE INDEX IF NOT EXISTS users_telegram_id_idx ON users (telegram_id)"
@@ -100,7 +104,7 @@ class PreferenceStore:
             ).first()
         return ProfileSettings(*row) if row else None
 
-    async def set_group(self, owner: int, group: str) -> None:
+    async def set_credentials(self, owner: int, group: str, token: str) -> None:
         async with self.sessions.begin() as session:
             await session.execute(select(func.pg_advisory_xact_lock(owner)))
             await session.execute(
@@ -114,11 +118,11 @@ class PreferenceStore:
             result = await session.execute(
                 update(users)
                 .where(users.c.telegram_id == owner)
-                .values(group_id=group_id)
+                .values(group_id=group_id, token=token)
             )
             if not result.rowcount:
                 await session.execute(
-                    insert(users).values(telegram_id=owner, group_id=group_id)
+                    insert(users).values(telegram_id=owner, group_id=group_id, token=token)
                 )
 
     async def update_profile(self, owner: int, **values) -> None:

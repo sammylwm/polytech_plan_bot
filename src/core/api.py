@@ -39,6 +39,11 @@ class Schedule(BaseModel):
     lessons: list[dict]
 
 
+class AuthResult(BaseModel):
+    token: str
+    group: str
+
+
 class SessionTaskText(BaseModel):
     group: str
     semester: str
@@ -82,6 +87,14 @@ class PolytechApi:
                 return TypeAdapter(response_type).validate_python(await response.json())
         except (ClientError, TimeoutError, ValueError) as exc:
             raise ApiError(0) from exc
+
+    async def authenticate(self, login: str, password: str) -> AuthResult:
+        return await self.request(
+            "POST",
+            "/user/auth",
+            AuthResult,
+            json={"login": login, "password": password},
+        )
 
     @staticmethod
     def period(group: str, start: date, end: date) -> dict[str, str]:
