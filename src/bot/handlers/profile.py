@@ -177,8 +177,9 @@ async def change_password(ms: Message, state: FSMContext, api: PolytechApi):
             return
         await ms.answer("Не удалось связаться с сервисом авторизации. Попробуй позже.")
         return
-    await preferences.set_credentials(profile.telegram_id, result.group, result.token)
-    profile = replace(profile, group=result.group, token=result.token)
+    group = str(result.group)
+    await preferences.set_credentials(profile.telegram_id, group, result.token)
+    profile = replace(profile, group=group, token=result.token)
     await state.clear()
     await ms.answer_rich(render_profile(profile))
 

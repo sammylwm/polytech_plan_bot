@@ -47,7 +47,7 @@ class Schedule(BaseModel):
 
 class AuthResult(BaseModel):
     token: str
-    group: str
+    group: str | int
 
 
 class SessionTaskText(BaseModel):

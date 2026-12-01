@@ -50,11 +50,12 @@ async def receive_password(ms: Message, state: FSMContext, api: PolytechApi):
         await ms.answer("Не удалось связаться с сервисом авторизации. Попробуй позже.")
         return
     owner = account_id(ms, ms.from_user.id)
-    await preferences.set_credentials(owner, result.group, result.token)
+    group = str(result.group)
+    await preferences.set_credentials(owner, group, result.token)
 
     await state.clear()
     await ms.answer(
-        f"✅ <b>Вход выполнен!</b>\n\n🎓 Твоя группа: <b>{escape(result.group)}</b>\n\n"
+        f"✅ <b>Вход выполнен!</b>\n\n🎓 Твоя группа или ID: <b>{escape(group)}</b>\n\n"
         "Время и статус уведомлений можно изменить кнопками в /profile.",
         parse_mode="HTML",
     )
