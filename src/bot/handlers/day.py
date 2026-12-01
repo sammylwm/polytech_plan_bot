@@ -70,9 +70,11 @@ def render_day(group: str, schedule: dict) -> str:
             )
             if lesson.get("type"):
                 parts.append(f"📖 {markdown_text(lesson['type'])}")
-            parts.append(
-                f"👤 {markdown_text(lesson.get('teacher') or 'Преподаватель не указан')}"
-            )
+            if lesson.get('teacher'):
+                parts.append(f"👤 {markdown_text(lesson['teacher'])}")
+            groups = lesson.get('groups') or []
+            if groups:
+                parts.append(f"👥 Группы: {markdown_text(', '.join(groups))}")
             rooms = ", ".join(lesson.get("rooms") or [])
             parts.append(f"📍 {markdown_text(rooms or 'Аудитория не указана')}")
     else:
