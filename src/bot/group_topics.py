@@ -106,7 +106,11 @@ class DeadlineTopicMiddleware(BaseMiddleware):
         message = event.message if isinstance(event, CallbackQuery) else event
         if message is None:
             return
-        sender = getattr(message, "from_user", None)
+        sender = (
+            event.from_user
+            if isinstance(event, CallbackQuery)
+            else getattr(message, "from_user", None)
+        )
         if sender is not None:
             owner = account_id(message, sender.id)
             profile = await preferences.profile(owner)

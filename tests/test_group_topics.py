@@ -10,6 +10,7 @@ from aiogram.types import CallbackQuery, Chat, Message, User
 from bot.group_topics import DeadlineTopicMiddleware, configure_group
 from bot.handlers.group_setup import bot_membership_changed, group_migrated
 from bot.preferences import TopicSettings, preferences
+from core.api import request_identity
 
 
 class GroupTopicsTests(unittest.IsolatedAsyncioTestCase):
@@ -136,7 +137,36 @@ class GroupTopicsTests(unittest.IsolatedAsyncioTestCase):
             ),
         )
         handler = AsyncMock()
-        with patch.object(CallbackQuery, "answer", new_callable=AsyncMock) as answer:
+        with (
+            patch.object(CallbackQuery, "answer", new_callable=AsyncMock) as answer,
+            patch.object(preferences, "profile", return_value=None),
+        ):
             await DeadlineTopicMiddleware()(handler, callback, {})
         handler.assert_not_awaited()
         answer.assert_awaited_once()
+
+    async def test_private_callback_uses_clicking_users_token(self):
+        callback = CallbackQuery(
+            id="test",
+            from_user=User(id=1, is_bot=False, first_name="Test"),
+            chat_instance="test",
+            data="week:1:2026-11-09:day4",
+            message=Message(
+                message_id=1,
+                date=datetime.now(UTC),
+                chat=Chat(id=1, type=ChatType.PRIVATE),
+                from_user=User(id=42, is_bot=True, first_name="Bot"),
+            ),
+        )
+        seen = []
+
+        async def handler(event, data):
+            seen.append(request_identity.get())
+
+        with patch.object(
+            preferences, "profile", return_value=SimpleNamespace(token="user-token")
+        ):
+            await DeadlineTopicMiddleware()(handler, callback, {})
+
+        self.assertEqual(seen, [(1, "user-token")])
+        self.assertIsNone(request_identity.get())
