@@ -1,5 +1,6 @@
 from datetime import date
 from contextvars import ContextVar
+import json
 from typing import BinaryIO, Literal
 
 from aiohttp import ClientError, ClientSession, FormData
@@ -96,7 +97,12 @@ class PolytechApi:
 
                         await preferences.clear_token(*identity)
                     raise ApiError(
-                        response.status, detail if isinstance(detail, str) else ""
+                        response.status,
+                        detail
+                        if isinstance(detail, str)
+                        else json.dumps(body, ensure_ascii=False)
+                        if body is not None
+                        else "",
                     )
                 return TypeAdapter(response_type).validate_python(await response.json())
         except (ClientError, TimeoutError, ValueError) as exc:
