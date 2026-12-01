@@ -25,6 +25,7 @@ from bot.attachments import (
 )
 from bot.identity import account_id
 from bot.preferences import group_for_account
+from .filters import LOGIN_REQUIRED
 from core.api import ApiError, DeadlinePreview, PolytechApi
 
 router = Router()
@@ -70,7 +71,7 @@ async def receive_deadline(
     group = await group_for_account(account_id(ms, ms.from_user.id))
     if group is None:
         await state.clear()
-        await ms.answer("Сначала укажи свою учебную группу через /start.")
+        await ms.answer(LOGIN_REQUIRED)
         return
     data = await state.get_data()
     if data.get("group") != group:

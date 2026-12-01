@@ -10,6 +10,7 @@ from aiogram.types import InputRichMessage, Message
 from bot.handlers.deadline_buttons import deadline_button
 from bot.identity import account_id
 from bot.preferences import group_for_account
+from .filters import LOGIN_REQUIRED
 from core.api import ApiError, PolytechApi
 
 router = Router()
@@ -22,7 +23,7 @@ async def command_reminder(ms: Message, api: PolytechApi):
         return
     group = await group_for_account(account_id(ms, ms.from_user.id))
     if group is None:
-        await ms.answer("Сначала укажи свою учебную группу.")
+        await ms.answer(LOGIN_REQUIRED)
         return
     today = datetime.now(ZoneInfo("Europe/Moscow")).date()
     await send_schedule(ms, api, group, today, today + timedelta(days=1))
@@ -108,7 +109,7 @@ async def command_day(ms: Message, command: CommandObject, api: PolytechApi):
             return
     group = await group_for_account(account_id(ms, ms.from_user.id))
     if group is None:
-        await ms.answer("Сначала укажи свою учебную группу.")
+        await ms.answer(LOGIN_REQUIRED)
         return
     await send_schedule(ms, api, group, day, day)
 

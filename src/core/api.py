@@ -1,5 +1,5 @@
-from datetime import date
 from contextvars import ContextVar
+from datetime import date
 import json
 from typing import BinaryIO, Literal
 
@@ -115,6 +115,9 @@ class PolytechApi:
             AuthResult,
             json={"login": login, "password": password},
         )
+
+    async def exit(self) -> dict[str, str]:
+        return await self.request("POST", "/user/exit/", dict[str, str])
 
     @staticmethod
     def period(group: str, start: date, end: date) -> dict[str, str]:

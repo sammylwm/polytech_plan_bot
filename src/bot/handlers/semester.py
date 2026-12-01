@@ -18,6 +18,7 @@ from aiogram.types import (
 
 from bot.identity import account_id
 from bot.preferences import group_for_account
+from .filters import LOGIN_REQUIRED
 from core.api import PolytechApi
 
 from .week import lesson_blocks
@@ -140,7 +141,7 @@ async def command_semester(ms: Message, command: CommandObject, api: PolytechApi
     owner = account_id(ms, ms.from_user.id)
     group = await group_for_account(owner)
     if group is None:
-        await ms.answer("Сначала укажи свою учебную группу.")
+        await ms.answer(LOGIN_REQUIRED)
         return
     try:
         schedule = await get_semester_schedule(

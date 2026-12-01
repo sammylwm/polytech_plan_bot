@@ -21,6 +21,7 @@ from aiogram.types import (
 
 from bot.identity import account_id
 from bot.preferences import group_for_account
+from .filters import LOGIN_REQUIRED
 from core.api import (
     ApiError,
     PolytechApi,
@@ -97,7 +98,7 @@ async def command_session(ms: Message, command: CommandObject, api: PolytechApi)
         return
     group = await group_for_account(account_id(ms, ms.from_user.id))
     if group is None:
-        await ms.answer("Сначала укажи свою учебную группу через /start.")
+        await ms.answer(LOGIN_REQUIRED)
         return
     try:
         subjects = await api.session_tasks(group, semester)
@@ -114,7 +115,7 @@ async def command_session_add(ms: Message, state: FSMContext, command: CommandOb
         return
     group = await group_for_account(account_id(ms, ms.from_user.id))
     if group is None:
-        await ms.answer("Сначала укажи свою учебную группу через /start.")
+        await ms.answer(LOGIN_REQUIRED)
         return
     mode = (command.args or "").strip()
     if mode not in {"", "manual"}:

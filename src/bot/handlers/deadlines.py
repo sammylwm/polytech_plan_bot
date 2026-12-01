@@ -9,6 +9,7 @@ from aiogram.types import InputRichMessage, Message
 from bot.attachments import send_attachment_links
 from bot.identity import account_id
 from bot.preferences import group_for_account
+from .filters import LOGIN_REQUIRED
 from core.api import ApiError, Deadline, PolytechApi
 
 from .day import markdown_text
@@ -68,7 +69,7 @@ async def send_deadlines(
     try:
         group = await group_for_account(account_id(ms, ms.from_user.id))
         if group is None:
-            await ms.answer("Сначала укажи свою учебную группу.")
+            await ms.answer(LOGIN_REQUIRED)
             return
         deadlines = await api.deadlines(group, start, end or date.max)
     except ApiError:

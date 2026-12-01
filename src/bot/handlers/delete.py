@@ -15,6 +15,7 @@ from bot.preferences import group_for_account
 from core.api import ApiError, PolytechApi
 
 from .add import deadline_details
+from .filters import LOGIN_REQUIRED
 
 router = Router()
 logger = logging.getLogger(__name__)
@@ -26,7 +27,7 @@ async def command_delete_deadline(ms: Message, api: PolytechApi):
         return
     group = await group_for_account(account_id(ms, ms.from_user.id))
     if group is None:
-        await ms.answer("Сначала укажи свою учебную группу.")
+        await ms.answer(LOGIN_REQUIRED)
         return
     try:
         deadlines = await api.deadlines(group, date.min, date.max)
@@ -76,9 +77,12 @@ async def delete_deadline(callback: CallbackQuery, api: PolytechApi):
         return
 
     group = await group_for_account(account_id(ms, callback.from_user.id))
+    if group is None:
+        await callback.answer(LOGIN_REQUIRED, show_alert=True)
+        return
     await callback.answer()
     try:
-        tasks = await api.deadlines(group, day, day) if group else []
+        tasks = await api.deadlines(group, day, day)
         task = next(
             (task for task in tasks if task.id == deadline_id and task.group == group),
             None,

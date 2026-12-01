@@ -18,6 +18,7 @@ from aiogram.types import (
 
 from bot.identity import account_id
 from bot.preferences import ProfileSettings, preferences
+from .filters import LOGIN_REQUIRED
 from core.api import ApiError, PolytechApi
 
 router = Router()
@@ -72,7 +73,7 @@ async def command_profile(ms: Message):
         return
     profile = await preferences.profile(account_id(ms, ms.from_user.id))
     if profile is None:
-        await ms.answer("Сначала укажи свою учебную группу.")
+        await ms.answer(LOGIN_REQUIRED)
         return
     await ms.answer_rich(render_profile(profile))
 
@@ -96,7 +97,7 @@ async def profile_action(cb: CallbackQuery, state: FSMContext):
         return
     profile = await preferences.profile(account_id(cb.message, cb.from_user.id))
     if profile is None:
-        await cb.answer("Сначала укажи свою учебную группу.", show_alert=True)
+        await cb.answer(LOGIN_REQUIRED, show_alert=True)
         return
     if action == "group":
         await state.set_state(Profile.waiting_for_login)
@@ -144,7 +145,7 @@ async def change_login(ms: Message, state: FSMContext):
     profile = await preferences.profile(account_id(ms, ms.from_user.id))
     if profile is None:
         await state.clear()
-        await ms.answer("Сначала укажи свою учебную группу через /start.")
+        await ms.answer(LOGIN_REQUIRED)
         return
     await state.update_data(login=login)
     await state.set_state(Profile.waiting_for_password)
@@ -164,7 +165,7 @@ async def change_password(ms: Message, state: FSMContext, api: PolytechApi):
     profile = await preferences.profile(account_id(ms, ms.from_user.id))
     if profile is None:
         await state.clear()
-        await ms.answer("Сначала войди через /start.")
+        await ms.answer(LOGIN_REQUIRED)
         return
     data = await state.get_data()
     try:
@@ -201,7 +202,7 @@ async def change_time(ms: Message, state: FSMContext):
     profile = await preferences.profile(account_id(ms, ms.from_user.id))
     if profile is None:
         await state.clear()
-        await ms.answer("Сначала укажи свою учебную группу через /start.")
+        await ms.answer(LOGIN_REQUIRED)
         return
     reminder_time = time.fromisoformat(value)
     await preferences.update_profile(profile.telegram_id, reminder_time=reminder_time)
