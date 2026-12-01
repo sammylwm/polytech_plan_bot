@@ -105,7 +105,7 @@ class PolytechApi:
     async def authenticate(self, login: str, password: str) -> AuthResult:
         return await self.request(
             "POST",
-            "/user/auth",
+            "/user/auth/",
             AuthResult,
             json={"login": login, "password": password},
         )

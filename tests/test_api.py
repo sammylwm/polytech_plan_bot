@@ -31,6 +31,17 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
             ok=status < 400, status=status, json=AsyncMock(return_value=body)
         )
 
+    async def test_authentication_uses_trailing_slash_and_returns_group_and_token(self):
+        self.respond({"token": "session-token", "group": "261-329"})
+        result = await self.api.authenticate("student", "secret")
+        self.assertEqual(result.token, "session-token")
+        self.assertEqual(result.group, "261-329")
+        self.request.assert_called_with(
+            "POST",
+            "https://example.com/api/user/auth/",
+            json={"login": "student", "password": "secret"},
+        )
+
     async def test_schedule_and_deadlines_use_explicit_inclusive_ranges(self):
         params = {"group": "261-329", "start": "2026-11-19", "end": "2026-11-19"}
         self.respond({"lessons": [], "deadlines": []})
