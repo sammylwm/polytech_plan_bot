@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, patch
 
 from aiogram.types import Chat, Message, User
 
-from bot.handlers.authorization import receive_group
+from bot.handlers.authorization import receive_password
 from bot.handlers.deadline_buttons import show_schedule_deadlines
 from bot.handlers.filters import UnregisteredUser
 from bot.identity import account_id
@@ -46,14 +46,21 @@ class ChatIdentityTests(unittest.IsolatedAsyncioTestCase):
             patch.object(
                 preferences, "profile", side_effect=[None, profile, None]
             ) as load,
-            patch.object(preferences, "set_group") as save,
+            patch.object(preferences, "set_credentials") as save,
             patch.object(Message, "answer", new_callable=AsyncMock),
         ):
             self.assertTrue(await checker(member))
-            await receive_group(member, AsyncMock())
+            state = AsyncMock()
+            state.get_data.return_value = {"login": "student"}
+            api = AsyncMock()
+            api.authenticate.return_value = SimpleNamespace(
+                group="261-329", token="auth-token"
+            )
+            await receive_password(member, state, api)
             self.assertFalse(await checker(another_member))
             self.assertTrue(await checker(private))
-        save.assert_awaited_once_with(-100456, "261-329")
+        api.authenticate.assert_awaited_once_with("student", "261-329")
+        save.assert_awaited_once_with(-100456, "261-329", "auth-token")
         self.assertEqual(
             [call.args[0] for call in load.await_args_list], [-100456, -100456, 123]
         )
