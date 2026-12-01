@@ -125,6 +125,14 @@ class PreferenceStore:
                     insert(users).values(telegram_id=owner, group_id=group_id, token=token)
                 )
 
+    async def clear_token(self, owner: int, token: str) -> None:
+        async with self.sessions.begin() as session:
+            await session.execute(
+                update(users)
+                .where(users.c.telegram_id == owner, users.c.token == token)
+                .values(token="")
+            )
+
     async def update_profile(self, owner: int, **values) -> None:
         async with self.sessions.begin() as session:
             await session.execute(

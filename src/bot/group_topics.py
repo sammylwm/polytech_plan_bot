@@ -7,7 +7,9 @@ from aiogram.enums import ChatMemberStatus, ChatType
 from aiogram.exceptions import TelegramAPIError, TelegramForbiddenError
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup
 
+from bot.identity import account_id
 from bot.preferences import TopicSettings, preferences
+from core.api import request_identity
 
 logger = logging.getLogger(__name__)
 setup_locks = defaultdict(asyncio.Lock)
@@ -104,16 +106,27 @@ class DeadlineTopicMiddleware(BaseMiddleware):
         message = event.message if isinstance(event, CallbackQuery) else event
         if message is None:
             return
-        if message.chat.type not in GROUP_TYPES:
-            return await handler(event, data)
-        record = await preferences.topic(message.chat.id)
-        allowed = (
-            record is not None
-            and record.active
-            and record.topic_id is not None
-            and getattr(message, "message_thread_id", None) == record.topic_id
-        )
-        if allowed:
-            return await handler(event, data)
-        if isinstance(event, CallbackQuery):
-            await event.answer("Бот работает только в теме «Дедлайны».")
+        sender = getattr(message, "from_user", None)
+        if sender is not None:
+            owner = account_id(message, sender.id)
+            profile = await preferences.profile(owner)
+            value = (owner, profile.token) if profile and profile.token else None
+        else:
+            value = None
+        identity = request_identity.set(value)
+        try:
+            if message.chat.type not in GROUP_TYPES:
+                return await handler(event, data)
+            record = await preferences.topic(message.chat.id)
+            allowed = (
+                record is not None
+                and record.active
+                and record.topic_id is not None
+                and getattr(message, "message_thread_id", None) == record.topic_id
+            )
+            if allowed:
+                return await handler(event, data)
+            if isinstance(event, CallbackQuery):
+                await event.answer("Бот работает только в теме «Дедлайны».")
+        finally:
+            request_identity.reset(identity)

@@ -7,8 +7,7 @@ from bot.preferences import preferences
 
 class UnregisteredUser(Filter):
     async def __call__(self, message: Message) -> bool:
-        return (
-            message.from_user is not None
-            and await preferences.profile(account_id(message, message.from_user.id))
-            is None
-        )
+        if message.from_user is None:
+            return False
+        profile = await preferences.profile(account_id(message, message.from_user.id))
+        return profile is None or not profile.token

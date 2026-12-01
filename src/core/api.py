@@ -1,8 +1,13 @@
 from datetime import date
+from contextvars import ContextVar
 from typing import BinaryIO, Literal
 
 from aiohttp import ClientError, ClientSession, FormData
 from pydantic import BaseModel, Field, TypeAdapter
+
+request_identity: ContextVar[tuple[int, str] | None] = ContextVar(
+    "request_identity", default=None
+)
 
 
 class ApiError(Exception):
@@ -71,6 +76,11 @@ class PolytechApi:
         self.base_url = base_url.rstrip("/").removesuffix("/api") + "/api"
 
     async def request(self, method: str, path: str, response_type, **kwargs):
+        identity = request_identity.get()
+        if identity is not None and not path.startswith("/user/auth"):
+            headers = dict(kwargs.pop("headers", {}))
+            headers["Authorization"] = f"Bearer {identity[1]}"
+            kwargs["headers"] = headers
         try:
             async with self.session.request(
                 method, self.base_url + path, **kwargs
@@ -81,6 +91,10 @@ class PolytechApi:
                     except (ValueError, ClientError):
                         body = None
                     detail = body.get("detail") if isinstance(body, dict) else None
+                    if response.status == 401 and identity is not None:
+                        from bot.preferences import preferences
+
+                        await preferences.clear_token(*identity)
                     raise ApiError(
                         response.status, detail if isinstance(detail, str) else ""
                     )

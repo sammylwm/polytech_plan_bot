@@ -41,7 +41,7 @@ class ChatIdentityTests(unittest.IsolatedAsyncioTestCase):
         another_member = message(-100456, "supergroup", 789)
         private = message(123, "private")
         checker = UnregisteredUser()
-        profile = ProfileSettings(-100456, "261-329")
+        profile = ProfileSettings(-100456, "261-329", token="auth-token")
         with (
             patch.object(
                 preferences, "profile", side_effect=[None, profile, None]

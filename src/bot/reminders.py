@@ -10,7 +10,7 @@ from aiogram.types import InputRichMessage
 from bot.handlers.day import render_day
 from bot.handlers.deadline_buttons import deadline_button
 from bot.preferences import preferences
-from core.api import ApiError, PolytechApi
+from core.api import ApiError, PolytechApi, request_identity
 
 logger = logging.getLogger(__name__)
 MOSCOW = ZoneInfo("Europe/Moscow")
@@ -33,6 +33,7 @@ async def send_reminders(bot: Bot, api: PolytechApi) -> None:
             topic_options["message_thread_id"] = chat.topic_id
 
         if group not in messages_by_group:
+            identity = request_identity.set((chat_id, profile.token) if profile.token else None)
             try:
                 schedule = await api.schedule(group, today, today)
                 messages_by_group[group] = render_day(
@@ -42,6 +43,8 @@ async def send_reminders(bot: Bot, api: PolytechApi) -> None:
             except ApiError:
                 logger.exception("Failed to fetch schedule for group %s", group)
                 messages_by_group[group] = None
+            finally:
+                request_identity.reset(identity)
         message = messages_by_group[group]
         if message is None:
             continue
