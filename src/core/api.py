@@ -92,10 +92,6 @@ class PolytechApi:
                     except (ValueError, ClientError):
                         body = None
                     detail = body.get("detail") if isinstance(body, dict) else None
-                    if response.status == 401 and identity is not None:
-                        from bot.preferences import preferences
-
-                        await preferences.clear_token(*identity)
                     raise ApiError(
                         response.status,
                         detail
