@@ -41,7 +41,7 @@ class ChatIdentityTests(unittest.IsolatedAsyncioTestCase):
         another_member = message(-100456, "supergroup", 789)
         private = message(123, "private")
         checker = UnregisteredUser()
-        profile = ProfileSettings(-100456, "261-329", token="auth-token")
+        profile = ProfileSettings(-100456, "261-329", fio="Иван Иванов")
         with (
             patch.object(
                 preferences, "profile", side_effect=[None, profile, None]
@@ -54,13 +54,13 @@ class ChatIdentityTests(unittest.IsolatedAsyncioTestCase):
             state.get_data.return_value = {"login": "student"}
             api = AsyncMock()
             api.authenticate.return_value = SimpleNamespace(
-                group="261-329", token="auth-token"
+                group="261-329", fio="Иван Иванов"
             )
             await receive_password(member, state, api)
             self.assertFalse(await checker(another_member))
             self.assertTrue(await checker(private))
         api.authenticate.assert_awaited_once_with("student", "261-329")
-        save.assert_awaited_once_with(-100456, "261-329", "auth-token")
+        save.assert_awaited_once_with(-100456, "261-329", "Иван Иванов")
         self.assertEqual(
             [call.args[0] for call in load.await_args_list], [-100456, -100456, 123]
         )

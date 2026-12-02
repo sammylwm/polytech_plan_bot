@@ -31,10 +31,10 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
             ok=status < 400, status=status, json=AsyncMock(return_value=body)
         )
 
-    async def test_authentication_uses_trailing_slash_and_returns_group_and_token(self):
-        self.respond({"token": "session-token", "group": "261-329"})
+    async def test_authentication_uses_trailing_slash_and_returns_group_and_fio(self):
+        self.respond({"fio": "Иван Иванов", "group": "261-329"})
         result = await self.api.authenticate("student", "secret")
-        self.assertEqual(result.token, "session-token")
+        self.assertEqual(result.fio, "Иван Иванов")
         self.assertEqual(result.group, "261-329")
         self.request.assert_called_with(
             "POST",
