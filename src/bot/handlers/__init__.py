@@ -10,6 +10,7 @@ from . import (
     deadline_buttons,
     deadlines,
     delete,
+    exit,
     group_setup,
     profile,
     semester,
@@ -23,6 +24,7 @@ work_router.message.outer_middleware(DeadlineTopicMiddleware())
 work_router.callback_query.outer_middleware(DeadlineTopicMiddleware())
 router.include_routers(group_setup.router, work_router)
 work_router.include_routers(
+    exit.router,
     authorization.router,
     profile.router,
     common.router,

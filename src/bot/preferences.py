@@ -132,6 +132,10 @@ class PreferenceStore:
                 update(users).where(users.c.telegram_id == owner).values(**values)
             )
 
+    async def delete_profile(self, owner: int) -> None:
+        async with self.sessions.begin() as session:
+            await session.execute(users.delete().where(users.c.telegram_id == owner))
+
     async def move_profile(self, old_id: int, new_id: int) -> None:
         async with self.sessions.begin() as session:
             await session.execute(select(func.pg_advisory_xact_lock(new_id)))
