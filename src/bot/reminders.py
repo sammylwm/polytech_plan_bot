@@ -10,8 +10,7 @@ from aiogram.types import InputRichMessage
 from bot.handlers.day import render_day
 from bot.handlers.deadline_buttons import deadline_button
 from bot.preferences import preferences
-from core.api import ApiError, PolytechApi, request_identity
-from bot.handlers.auth_errors import clear_invalid_token
+from core.api import ApiError, PolytechApi
 
 logger = logging.getLogger(__name__)
 MOSCOW = ZoneInfo("Europe/Moscow")
@@ -23,7 +22,7 @@ async def send_reminders(bot: Bot, api: PolytechApi) -> None:
         return
     today = now.date()
     current_time = now.time().replace(second=0, microsecond=0, tzinfo=None)
-    messages_by_group: dict[tuple[str, str], str | None] = {}
+    messages_by_group: dict[str, str | None] = {}
     for profile in await preferences.due_profiles(today, current_time):
         chat_id, group = profile.telegram_id, profile.group
         topic_options = {}
@@ -33,9 +32,8 @@ async def send_reminders(bot: Bot, api: PolytechApi) -> None:
                 continue
             topic_options["message_thread_id"] = chat.topic_id
 
-        identity_key = (group, profile.token)
+        identity_key = group
         if identity_key not in messages_by_group:
-            identity = request_identity.set((chat_id, profile.token) if profile.token else None)
             try:
                 schedule = await api.schedule(group, today, today)
                 messages_by_group[identity_key] = render_day(
@@ -44,12 +42,7 @@ async def send_reminders(bot: Bot, api: PolytechApi) -> None:
                 )
             except ApiError as exc:
                 logger.exception("Failed to fetch schedule for group %s", group)
-                if await clear_invalid_token(exc):
-                    messages_by_group[identity_key] = "Токен личного кабинета недействителен. Подключите аккаунт заново через /start."
-                else:
-                    messages_by_group[identity_key] = None
-            finally:
-                request_identity.reset(identity)
+                messages_by_group[identity_key] = None
         message = messages_by_group[identity_key]
         if message is None:
             continue

@@ -35,6 +35,7 @@ def render_profile(user: ProfileSettings) -> InputRichMessage:
     return InputRichMessage(
         blocks=[
             InputRichBlockSectionHeading(text="👤 Твой профиль", size=1),
+            InputRichBlockParagraph(text=f"Имя: {user.fio}"),
             InputRichBlockParagraph(text=f"🎓 Группа: {user.group}"),
             InputRichBlockParagraph(
                 text=(
@@ -178,8 +179,8 @@ async def change_password(ms: Message, state: FSMContext, api: PolytechApi):
         await ms.answer("Не удалось связаться с сервисом авторизации. Попробуй позже.")
         return
     group = str(result.group)
-    await preferences.set_credentials(profile.telegram_id, group, result.token)
-    profile = replace(profile, group=group, token=result.token)
+    await preferences.set_credentials(profile.telegram_id, group, result.fio)
+    profile = replace(profile, group=group, fio=result.fio)
     await state.clear()
     await ms.answer_rich(render_profile(profile))
 

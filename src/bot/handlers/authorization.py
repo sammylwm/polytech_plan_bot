@@ -51,11 +51,11 @@ async def receive_password(ms: Message, state: FSMContext, api: PolytechApi):
         return
     owner = account_id(ms, ms.from_user.id)
     group = str(result.group)
-    await preferences.set_credentials(owner, group, result.token)
+    await preferences.set_credentials(owner, group, result.fio)
 
     await state.clear()
     await ms.answer(
-        f"✅ <b>Вход выполнен!</b>\n\n🎓 Твоя группа или ID: <b>{escape(group)}</b>\n\n"
+        f"✅ <b>Вход выполнен!</b>\n\n👤 {escape(result.fio)}\n🎓 Твоя группа или ID: <b>{escape(group)}</b>\n\n"
         "Время и статус уведомлений можно изменить кнопками в /profile.",
         parse_mode="HTML",
     )

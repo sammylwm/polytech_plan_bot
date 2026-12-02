@@ -1,14 +1,9 @@
-from contextvars import ContextVar
 from datetime import date
 import json
 from typing import BinaryIO, Literal
 
 from aiohttp import ClientError, ClientSession, FormData
 from pydantic import BaseModel, Field, TypeAdapter
-
-request_identity: ContextVar[tuple[int, str] | None] = ContextVar(
-    "request_identity", default=None
-)
 
 
 class ApiError(Exception):
@@ -43,11 +38,12 @@ class Confirmation(BaseModel):
 
 class Schedule(BaseModel):
     lessons: list[dict]
+    deadlines: list[dict] = Field(default_factory=list)
 
 
 class AuthResult(BaseModel):
-    token: str
     group: str | int
+    fio: str
 
 
 class SessionTaskText(BaseModel):
@@ -77,11 +73,6 @@ class PolytechApi:
         self.base_url = base_url.rstrip("/").removesuffix("/api") + "/api"
 
     async def request(self, method: str, path: str, response_type, **kwargs):
-        identity = request_identity.get()
-        if identity is not None and not path.startswith("/user/auth"):
-            headers = dict(kwargs.pop("headers", {}))
-            headers["Authorization"] = f"Bearer {identity[1]}"
-            kwargs["headers"] = headers
         try:
             async with self.session.request(
                 method, self.base_url + path, **kwargs
@@ -111,9 +102,6 @@ class PolytechApi:
             AuthResult,
             json={"login": login, "password": password},
         )
-
-    async def exit(self) -> dict[str, str]:
-        return await self.request("POST", "/user/exit/", dict[str, str])
 
     @staticmethod
     def period(group: str, start: date, end: date) -> dict[str, str]:

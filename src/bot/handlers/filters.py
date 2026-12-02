@@ -12,4 +12,4 @@ class UnregisteredUser(Filter):
         if message.from_user is None:
             return False
         profile = await preferences.profile(account_id(message, message.from_user.id))
-        return profile is None or not profile.token
+        return profile is None
