@@ -14,6 +14,7 @@ from aiogram.types import (
 from bot.attachments import send_attachment_links
 from bot.identity import account_id
 from bot.preferences import group_for_account
+from .auth_errors import clear_invalid_token, invalid_token_message
 from core.api import ApiError, PolytechApi
 
 router = Router()
@@ -71,8 +72,11 @@ async def show_schedule_deadlines(callback: CallbackQuery, api: PolytechApi):
     await callback.answer()
     try:
         tasks = await api.deadlines(group, start, end)
-    except ApiError:
+    except ApiError as exc:
         logger.exception("Failed to load schedule deadlines")
+        if await clear_invalid_token(exc):
+            await callback.message.answer(invalid_token_message(exc))
+            return
         await callback.message.answer("Не удалось загрузить дедлайны. Попробуй позже.")
         return
     text = (

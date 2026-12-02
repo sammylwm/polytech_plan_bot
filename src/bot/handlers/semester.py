@@ -18,8 +18,9 @@ from aiogram.types import (
 
 from bot.identity import account_id
 from bot.preferences import group_for_account
+from .auth_errors import clear_invalid_token, invalid_token_message
 from .filters import LOGIN_REQUIRED
-from core.api import PolytechApi
+from core.api import ApiError, PolytechApi
 
 from .week import lesson_blocks
 
@@ -148,6 +149,15 @@ async def command_semester(ms: Message, command: CommandObject, api: PolytechApi
             api, group, datetime.now(ZoneInfo("Europe/Moscow")).date()
         )
         message = render_semester(group, schedule, owner=owner)
+    except ApiError as exc:
+        logger.exception("Failed to fetch semester schedule")
+        if await clear_invalid_token(exc):
+            await ms.answer(invalid_token_message(exc))
+            return
+        await ms.answer(
+            "Не удалось получить расписание на семестр. Сервис недоступен или вернул ошибку. Попробуй позже."
+        )
+        return
     except Exception:
         logger.exception("Failed to fetch semester schedule")
         await ms.answer(

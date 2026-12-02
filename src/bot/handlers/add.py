@@ -25,6 +25,7 @@ from bot.attachments import (
 )
 from bot.identity import account_id
 from bot.preferences import group_for_account
+from .auth_errors import clear_invalid_token, invalid_token_message
 from .filters import LOGIN_REQUIRED
 from core.api import ApiError, DeadlinePreview, PolytechApi
 
@@ -116,6 +117,9 @@ async def receive_deadline(
     try:
         preview = await api.parse(group, text)
     except ApiError as exc:
+        if await clear_invalid_token(exc):
+            await ms.answer(invalid_token_message(exc))
+            return
         if exc.status == 422:
             await state.update_data(group=group, clarification_text=text)
             detail = escape(exc.detail or "Уточни предмет, дату или задание.")
@@ -200,6 +204,9 @@ async def confirm_deadline(
         )
         return
     except ApiError as exc:
+        if await clear_invalid_token(exc):
+            await ms.answer(invalid_token_message(exc))
+            return
         if attachments and exc.status in {409, 413, 422}:
             detail = escape(exc.detail or "API отклонил вложения.")
             token = data["confirmation_token"]

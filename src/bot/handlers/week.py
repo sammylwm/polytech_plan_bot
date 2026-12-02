@@ -21,6 +21,7 @@ from aiogram.types import (
 from bot.handlers.deadline_buttons import deadline_button
 from bot.identity import account_id
 from bot.preferences import group_for_account
+from .auth_errors import clear_invalid_token, invalid_token_message
 from .filters import LOGIN_REQUIRED
 from core.api import ApiError, PolytechApi
 
@@ -237,8 +238,11 @@ async def week_action(callback: CallbackQuery, api: PolytechApi):
     days = week_dates(day)
     try:
         schedules = await get_week_schedule(api, group, days)
-    except ApiError:
+    except ApiError as exc:
         logger.exception("Failed to fetch weekly schedule")
+        if await clear_invalid_token(exc):
+            await callback.message.answer(invalid_token_message(exc))
+            return
         await callback.message.answer(
             "Не удалось получить расписание на неделю. Попробуй позже."
         )
@@ -280,8 +284,11 @@ async def command_week(ms: Message, command: CommandObject, api: PolytechApi):
     days = week_dates(day)
     try:
         schedules = await get_week_schedule(api, group, days)
-    except ApiError:
+    except ApiError as exc:
         logger.exception("Failed to fetch weekly schedule")
+        if await clear_invalid_token(exc):
+            await ms.answer(invalid_token_message(exc))
+            return
         await ms.answer(
             "Не удалось получить расписание на неделю. Сервис недоступен или вернул ошибку. Попробуй позже."
         )

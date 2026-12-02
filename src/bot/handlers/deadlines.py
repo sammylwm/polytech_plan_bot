@@ -9,6 +9,7 @@ from aiogram.types import InputRichMessage, Message
 from bot.attachments import send_attachment_links
 from bot.identity import account_id
 from bot.preferences import group_for_account
+from .auth_errors import clear_invalid_token, invalid_token_message
 from .filters import LOGIN_REQUIRED
 from core.api import ApiError, Deadline, PolytechApi
 
@@ -72,8 +73,11 @@ async def send_deadlines(
             await ms.answer(LOGIN_REQUIRED)
             return
         deadlines = await api.deadlines(group, start, end or date.max)
-    except ApiError:
+    except ApiError as exc:
         logger.exception("Failed to load deadlines")
+        if await clear_invalid_token(exc):
+            await ms.answer(invalid_token_message(exc))
+            return
         await ms.answer("Не удалось загрузить дедлайны. Попробуй позже.")
         return
     await ms.answer_rich(

@@ -6,6 +6,7 @@ from aiogram.types import Message
 
 from bot.identity import account_id
 from bot.preferences import preferences
+from .auth_errors import clear_invalid_token, invalid_token_message
 from core.api import ApiError, PolytechApi
 
 router = Router()
@@ -25,8 +26,8 @@ async def exit_account(ms: Message, api: PolytechApi):
         await api.exit()
     except ApiError as exc:
         if exc.status == 401:
-            await preferences.clear_token(owner, profile.token)
-            await ms.answer("Сессия уже завершена. Токен удалён из бота.")
+            await clear_invalid_token(exc)
+            await ms.answer(invalid_token_message(exc))
             return
         logger.exception("Failed to exit Polytech account")
         await ms.answer("Не удалось выйти из личного кабинета. Попробуй позже.")

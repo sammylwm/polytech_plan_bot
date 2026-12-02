@@ -10,6 +10,7 @@ from aiogram.types import InputRichMessage, Message
 from bot.handlers.deadline_buttons import deadline_button
 from bot.identity import account_id
 from bot.preferences import group_for_account
+from .auth_errors import clear_invalid_token, invalid_token_message
 from .filters import LOGIN_REQUIRED
 from core.api import ApiError, PolytechApi
 
@@ -121,8 +122,11 @@ async def send_schedule(
 ):
     try:
         schedule = await api.schedule(group, day, day)
-    except ApiError:
+    except ApiError as exc:
         logger.exception("Failed to fetch daily schedule")
+        if await clear_invalid_token(exc):
+            await ms.answer(invalid_token_message(exc))
+            return
         await ms.answer("Не удалось получить расписание. Попробуй позже.")
         return
     await ms.answer_rich(

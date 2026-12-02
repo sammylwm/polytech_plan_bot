@@ -21,6 +21,7 @@ from aiogram.types import (
 
 from bot.identity import account_id
 from bot.preferences import group_for_account
+from .auth_errors import clear_invalid_token, invalid_token_message
 from .filters import LOGIN_REQUIRED
 from core.api import (
     ApiError,
@@ -102,8 +103,11 @@ async def command_session(ms: Message, command: CommandObject, api: PolytechApi)
         return
     try:
         subjects = await api.session_tasks(group, semester)
-    except ApiError:
+    except ApiError as exc:
         logger.exception("Failed to load session tasks")
+        if await clear_invalid_token(exc):
+            await ms.answer(invalid_token_message(exc))
+            return
         await ms.answer("Не удалось загрузить задания к сессии. Попробуй позже.")
         return
     await ms.answer_rich(render_session(group, semester, subjects))
@@ -258,6 +262,9 @@ async def confirm_session_task(
                 SessionTaskText.model_validate(payload)
             )
     except ApiError as exc:
+        if await clear_invalid_token(exc):
+            await ms.answer(invalid_token_message(exc))
+            return
         if exc.status == 422:
             await state.set_state(AddSessionTask.waiting_for_text)
             await ms.edit_reply_markup(reply_markup=None)

@@ -12,6 +12,7 @@ from aiogram.types import (
 
 from bot.identity import account_id
 from bot.preferences import group_for_account
+from .auth_errors import clear_invalid_token, invalid_token_message
 from core.api import ApiError, PolytechApi
 
 from .add import deadline_details
@@ -31,8 +32,11 @@ async def command_delete_deadline(ms: Message, api: PolytechApi):
         return
     try:
         deadlines = await api.deadlines(group, date.min, date.max)
-    except ApiError:
+    except ApiError as exc:
         logger.exception("Failed to load deadlines for deletion")
+        if await clear_invalid_token(exc):
+            await ms.answer(invalid_token_message(exc))
+            return
         await ms.answer("Не удалось загрузить ДЗ. Попробуй позже.")
         return
     if not deadlines:
@@ -110,6 +114,9 @@ async def delete_deadline(callback: CallbackQuery, api: PolytechApi):
             return
         await api.delete(deadline_id)
     except ApiError as exc:
+        if await clear_invalid_token(exc):
+            await ms.answer(invalid_token_message(exc))
+            return
         if exc.status != 404:
             logger.exception("Failed to delete deadline")
             await ms.answer("Не удалось удалить ДЗ. Попробуй позже.")
