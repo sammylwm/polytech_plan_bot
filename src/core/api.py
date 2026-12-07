@@ -2,7 +2,7 @@ from datetime import date
 import json
 from typing import Literal
 
-from aiohttp import ClientError, ClientSession
+from aiohttp import ClientError, ClientSession, FormData
 from pydantic import BaseModel, Field, TypeAdapter
 
 
@@ -135,9 +135,26 @@ class PolytechApi:
         attachments: list[dict] | None = None,
     ) -> Confirmation:
         fields = preview.model_dump(mode="json")
-        fields["attachments"] = attachments or []
+        if not attachments:
+            return await self.request(
+                "POST", "/deadline/confirm/", Confirmation, json=fields
+            )
+
+        def multipart():
+            form = FormData()
+            for name, value in fields.items():
+                form.add_field(name, value)
+            for filename, content_type, file_obj in attachments:
+                form.add_field(
+                    "attachments",
+                    file_obj,
+                    filename=filename,
+                    content_type=content_type,
+                )
+            return form()
+
         return await self.request(
-            "POST", "/deadline/confirm/", Confirmation, json=fields
+            "POST", "/deadline/confirm/", Confirmation, data=multipart
         )
 
     async def delete(self, deadline_id: int) -> None:
