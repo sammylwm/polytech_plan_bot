@@ -62,7 +62,7 @@ class HomeworkConfirmationTests(unittest.IsolatedAsyncioTestCase):
                 self.state,
                 self.api,
             )
-        self.api.confirm.assert_awaited_once_with(self.preview)
+        self.api.confirm.assert_awaited_once_with(self.preview, [])
         self.state.clear.assert_awaited_once()
         self.assertIn("Дедлайн обновлён", self.message.answer.call_args.args[0])
 
@@ -111,13 +111,14 @@ class HomeworkConfirmationTests(unittest.IsolatedAsyncioTestCase):
 
         with patch("bot.handlers.add.group_for_account", return_value="261-329"):
             await confirm_deadline(self.callback("add_yes:token"), self.state, self.api)
-            self.message.bot.download.assert_awaited_once()
+            self.message.bot.download.assert_not_awaited()
             self.state.clear.assert_not_awaited()
             self.assertEqual(
-                self.api.confirm.await_args.args[1][0][:2],
-                ("report.pdf", "application/pdf"),
+                self.api.confirm.await_args.args[1][0]["file_id"], "file-1"
             )
-            self.assertTrue(self.api.confirm.await_args.args[1][0][2].closed)
+            self.assertEqual(
+                self.api.confirm.await_args.args[1][0]["name"], "report.pdf"
+            )
             buttons = self.message.edit_reply_markup.await_args.kwargs[
                 "reply_markup"
             ].inline_keyboard[0]
@@ -132,5 +133,5 @@ class HomeworkConfirmationTests(unittest.IsolatedAsyncioTestCase):
                 self.callback("add_text:token"), self.state, self.api
             )
 
-        self.api.confirm.assert_awaited_with(self.preview)
+        self.api.confirm.assert_awaited_with(self.preview, [])
         self.state.clear.assert_awaited_once()

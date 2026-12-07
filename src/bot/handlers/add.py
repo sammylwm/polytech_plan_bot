@@ -1,11 +1,8 @@
 import logging
-from contextlib import ExitStack
 from html import escape
-from tempfile import TemporaryFile
 from uuid import uuid4
 
 from aiogram import F, Router
-from aiogram.exceptions import TelegramAPIError
 from aiogram.filters import Command, StateFilter
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
@@ -15,8 +12,6 @@ from aiogram.types import (
     InlineKeyboardMarkup,
     Message,
 )
-from aiohttp import ClientError
-
 from bot.attachments import (
     MAX_FILE_SIZE,
     MAX_FILES,
@@ -185,24 +180,7 @@ async def confirm_deadline(
         [] if callback.data.startswith("add_text:") else data.get("attachments", [])
     )
     try:
-        if attachments:
-            with ExitStack() as stack:
-                uploads = []
-                for attachment in attachments:
-                    stream = stack.enter_context(TemporaryFile())
-                    await ms.bot.download(attachment["file_id"], destination=stream)
-                    uploads.append(
-                        (attachment["name"], attachment["content_type"], stream)
-                    )
-                result = await api.confirm(preview, uploads)
-        else:
-            result = await api.confirm(preview)
-    except (TelegramAPIError, ClientError, OSError, TimeoutError):
-        logger.exception("Failed to download Telegram attachments")
-        await ms.answer(
-            "Не удалось скачать файлы из Telegram. Повтори подтверждение позже."
-        )
-        return
+        result = await api.confirm(preview, attachments)
     except ApiError as exc:
         if await clear_invalid_token(exc):
             await ms.answer(invalid_token_message(exc))

@@ -1,8 +1,8 @@
 from datetime import date
 import json
-from typing import BinaryIO, Literal
+from typing import Literal
 
-from aiohttp import ClientError, ClientSession, FormData
+from aiohttp import ClientError, ClientSession
 from pydantic import BaseModel, Field, TypeAdapter
 
 
@@ -21,9 +21,13 @@ class DeadlinePreview(BaseModel):
 
 
 class Attachment(BaseModel):
+    file_id: str = ""
+    unique_id: str = ""
     name: str
+    content_type: str = "application/octet-stream"
     size: int
-    url: str
+    media_type: Literal["photo", "document"] = "document"
+    url: str | None = None
 
 
 class Deadline(DeadlinePreview):
@@ -128,21 +132,13 @@ class PolytechApi:
     async def confirm(
         self,
         preview: DeadlinePreview,
-        files: list[tuple[str, str, BinaryIO]] | None = None,
+        attachments: list[dict] | None = None,
     ) -> Confirmation:
         fields = preview.model_dump(mode="json")
-        if not files:
-            return await self.request(
-                "POST", "/deadline/confirm/", Confirmation, json=fields
-            )
-        form = FormData()
-        for name, value in fields.items():
-            form.add_field(name, value)
-        for filename, content_type, stream in files:
-            form.add_field(
-                "attachments", stream, filename=filename, content_type=content_type
-            )
-        return await self.request("POST", "/deadline/confirm/", Confirmation, data=form)
+        fields["attachments"] = attachments or []
+        return await self.request(
+            "POST", "/deadline/confirm/", Confirmation, json=fields
+        )
 
     async def delete(self, deadline_id: int) -> None:
         await self.request(

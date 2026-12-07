@@ -67,32 +67,50 @@ def attachment_from_message(message: Message) -> dict | None:
         "name": name,
         "content_type": content_type,
         "size": media.file_size or 0,
+        "media_type": "photo" if message.photo else "document",
     }
 
 
 async def send_attachment_links(message: Message, deadlines: list[Deadline]) -> None:
     for deadline in deadlines:
         for attachment in deadline.attachments:
-            attachment_url = attachment.url
-            if not urlsplit(attachment_url).scheme:
-                attachment_url = f"http://{attachment_url.lstrip('/')}"
-            url = urlsplit(attachment_url)
-            if url.scheme not in {"http", "https"} or not url.netloc:
-                continue
             try:
-                await message.answer_document(
-                    URLInputFile(attachment_url, filename=attachment.name),
-                    caption=(
-                        f"📎 {escape(deadline.subject)} · "
-                        f"{deadline.date:%d.%m.%Y} · {escape(attachment.name)}"
-                    ),
+                caption = (
+                    f"📎 {escape(deadline.subject)} · "
+                    f"{deadline.date:%d.%m.%Y} · {escape(attachment.name)}"
                 )
+                if attachment.file_id:
+                    sender = (
+                        message.answer_photo
+                        if attachment.media_type == "photo"
+                        else message.answer_document
+                    )
+                    await sender(attachment.file_id, caption=caption)
+                elif attachment.url:
+                    attachment_url = attachment.url
+                    if not urlsplit(attachment_url).scheme:
+                        attachment_url = f"http://{attachment_url.lstrip('/')}"
+                    url = urlsplit(attachment_url)
+                    if url.scheme not in {"http", "https"} or not url.netloc:
+                        continue
+                    await message.answer_document(
+                        URLInputFile(attachment_url, filename=attachment.name),
+                        request_timeout=20,
+                        caption=caption,
+                    )
+                else:
+                    continue
             except (ClientError, TelegramAPIError, OSError, ValueError):
                 logger.exception(
                     "Failed to send deadline attachment %s", attachment.name
                 )
-                await message.answer(
-                    f'Не удалось прикрепить файл: '
-                    f'<a href="{escape(attachment_url)}">{escape(attachment.name)}</a>',
-                    link_preview_options=LinkPreviewOptions(is_disabled=True),
-                )
+                if attachment.url:
+                    await message.answer(
+                        f'Не удалось прикрепить файл: '
+                        f'<a href="{escape(attachment.url)}">{escape(attachment.name)}</a>',
+                        link_preview_options=LinkPreviewOptions(is_disabled=True),
+                    )
+                else:
+                    await message.answer(
+                        f"Не удалось отправить вложение: {escape(attachment.name)}"
+                    )
