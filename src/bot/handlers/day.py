@@ -7,12 +7,13 @@ from aiogram import Router
 from aiogram.filters import Command, CommandObject, StateFilter
 from aiogram.types import InputRichMessage, Message
 
+from bot.api_errors import error_text
 from bot.handlers.deadline_buttons import deadline_button
 from bot.identity import account_id
 from bot.preferences import group_for_account
-from .auth_errors import clear_invalid_token, invalid_token_message
-from .filters import LOGIN_REQUIRED
 from core.api import ApiError, PolytechApi
+
+from .filters import LOGIN_REQUIRED
 
 router = Router()
 logger = logging.getLogger(__name__)
@@ -71,9 +72,9 @@ def render_day(group: str, schedule: dict) -> str:
             )
             if lesson.get("type"):
                 parts.append(f"📖 {markdown_text(lesson['type'])}")
-            if lesson.get('teacher'):
+            if lesson.get("teacher"):
                 parts.append(f"👤 {markdown_text(lesson['teacher'])}")
-            groups = lesson.get('groups') or []
+            groups = lesson.get("groups") or []
             if groups:
                 parts.append(f"👥 Группы: {markdown_text(', '.join(groups))}")
             rooms = ", ".join(lesson.get("rooms") or [])
@@ -123,11 +124,7 @@ async def send_schedule(
     try:
         schedule = await api.schedule(group, day, day)
     except ApiError as exc:
-        logger.exception("Failed to fetch daily schedule")
-        if await clear_invalid_token(exc):
-            await ms.answer(invalid_token_message(exc))
-            return
-        await ms.answer("Не удалось получить расписание. Попробуй позже.")
+        await ms.answer(error_text(exc, "Не удалось получить расписание"))
         return
     await ms.answer_rich(
         InputRichMessage(

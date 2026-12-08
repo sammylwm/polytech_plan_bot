@@ -1,4 +1,3 @@
-import logging
 from datetime import date
 
 from aiogram import F, Router
@@ -10,16 +9,15 @@ from aiogram.types import (
     Message,
 )
 
+from bot.api_errors import error_text
 from bot.identity import account_id
 from bot.preferences import group_for_account
-from .auth_errors import clear_invalid_token, invalid_token_message
-from core.api import ApiError, PolytechApi
+from core.api import ApiError, ApiErrorCode, PolytechApi
 
 from .add import deadline_details
 from .filters import LOGIN_REQUIRED
 
 router = Router()
-logger = logging.getLogger(__name__)
 
 
 @router.message(Command("delete_deadline"), StateFilter(None))
@@ -33,11 +31,7 @@ async def command_delete_deadline(ms: Message, api: PolytechApi):
     try:
         deadlines = await api.deadlines(group, date.min, date.max)
     except ApiError as exc:
-        logger.exception("Failed to load deadlines for deletion")
-        if await clear_invalid_token(exc):
-            await ms.answer(invalid_token_message(exc))
-            return
-        await ms.answer("Не удалось загрузить ДЗ. Попробуй позже.")
+        await ms.answer(error_text(exc, "Не удалось загрузить ДЗ"))
         return
     if not deadlines:
         await ms.answer("В твоей группе нет ДЗ для удаления.")
@@ -114,15 +108,10 @@ async def delete_deadline(callback: CallbackQuery, api: PolytechApi):
             return
         await api.delete(deadline_id)
     except ApiError as exc:
-        if await clear_invalid_token(exc):
-            await ms.answer(invalid_token_message(exc))
-            return
-        if exc.status != 404:
-            logger.exception("Failed to delete deadline")
-            await ms.answer("Не удалось удалить ДЗ. Попробуй позже.")
-            return
-        await ms.edit_reply_markup(reply_markup=None)
-        await ms.answer("ДЗ уже удалено или недоступно.")
+        message = error_text(exc, "Не удалось удалить ДЗ")
+        if exc.code == ApiErrorCode.DEADLINE_NOT_FOUND:
+            await ms.edit_reply_markup(reply_markup=None)
+        await ms.answer(message)
         return
     await ms.edit_reply_markup(reply_markup=None)
     await ms.answer("ДЗ удалено.")

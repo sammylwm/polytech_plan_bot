@@ -13,8 +13,9 @@ from aiogram.types import (
     WebAppInfo,
 )
 
+from bot.api_errors import error_text
 from bot.preferences import preferences
-from core.api import ApiError, AuthResult, LoginLink, PolytechApi
+from core.api import ApiError, ApiErrorCode, AuthResult, LoginLink, PolytechApi
 
 logger = logging.getLogger(__name__)
 POLL_INTERVAL = 2
@@ -52,9 +53,8 @@ async def start_web_login(
     private = ms.chat.type == ChatType.PRIVATE
     try:
         link = await api.create_login(owner, user_id if private else None)
-    except ApiError:
-        logger.exception("Failed to create login session")
-        await ms.answer("Не удалось начать вход. Попробуй позже.")
+    except ApiError as exc:
+        await ms.answer(error_text(exc, "Не удалось начать вход"))
         return
     minutes = max(link.expires_in // 60, 1)
     sent = await ms.answer(
@@ -94,6 +94,11 @@ async def wait_login(
         try:
             result = await api.login_status(link.id)
         except ApiError as exc:
+            if exc.code == ApiErrorCode.BOT_FORBIDDEN:
+                with suppress(TelegramAPIError):
+                    await sent.edit_reply_markup(reply_markup=None)
+                await sent.answer(error_text(exc, "Не удалось проверить вход"))
+                return
             if exc.status in (404, 410):
                 break
             continue

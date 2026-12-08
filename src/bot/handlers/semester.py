@@ -16,12 +16,12 @@ from aiogram.types import (
     RichMessageButton,
 )
 
+from bot.api_errors import error_text
 from bot.identity import account_id
 from bot.preferences import group_for_account
-from .auth_errors import clear_invalid_token, invalid_token_message
-from .filters import LOGIN_REQUIRED
 from core.api import ApiError, PolytechApi
 
+from .filters import LOGIN_REQUIRED
 from .week import lesson_blocks
 
 router = Router()
@@ -150,19 +150,11 @@ async def command_semester(ms: Message, command: CommandObject, api: PolytechApi
         )
         message = render_semester(group, schedule, owner=owner)
     except ApiError as exc:
-        logger.exception("Failed to fetch semester schedule")
-        if await clear_invalid_token(exc):
-            await ms.answer(invalid_token_message(exc))
-            return
-        await ms.answer(
-            "Не удалось получить расписание на семестр. Сервис недоступен или вернул ошибку. Попробуй позже."
-        )
+        await ms.answer(error_text(exc, "Не удалось получить расписание на семестр"))
         return
     except Exception:
         logger.exception("Failed to fetch semester schedule")
-        await ms.answer(
-            "Не удалось получить расписание на семестр. Сервис недоступен или вернул ошибку. Попробуй позже."
-        )
+        await ms.answer("Не удалось обработать расписание на семестр. Попробуй позже.")
         return
     await ms.answer_rich(message)
 

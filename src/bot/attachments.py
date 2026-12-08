@@ -1,12 +1,10 @@
 import asyncio
 import logging
 from html import escape
-from urllib.parse import urlsplit
 
-from aiohttp import ClientError
 from aiogram import BaseMiddleware
 from aiogram.exceptions import TelegramAPIError
-from aiogram.types import LinkPreviewOptions, Message, URLInputFile, Update
+from aiogram.types import Message, Update
 
 from core.api import Deadline
 
@@ -51,66 +49,29 @@ class AlbumMiddleware(BaseMiddleware):
             completed.set_result(None)
 
 
-def attachment_from_message(message: Message) -> dict | None:
-    media = message.document or (message.photo[-1] if message.photo else None)
-    if media is None:
-        return None
+def attachment_from_message(message: Message) -> tuple[str, int] | None:
     if message.document:
-        name = message.document.file_name or "document"
-        content_type = message.document.mime_type or "application/octet-stream"
-    else:
-        name = f"photo-{message.message_id}.jpg"
-        content_type = "image/jpeg"
-    return {
-        "file_id": media.file_id,
-        "unique_id": media.file_unique_id,
-        "name": name,
-        "content_type": content_type,
-        "size": media.file_size or 0,
-        "media_type": "photo" if message.photo else "document",
-    }
+        return f"document:{message.document.file_id}", message.document.file_size or 0
+    if message.photo:
+        photo = message.photo[-1]
+        return f"photo:{photo.file_id}", photo.file_size or 0
+    return None
 
 
-async def send_attachment_links(message: Message, deadlines: list[Deadline]) -> None:
+async def send_attachments(message: Message, deadlines: list[Deadline]) -> None:
     for deadline in deadlines:
+        caption = f"📎 {escape(deadline.subject)} · {deadline.date:%d.%m.%Y}"
         for attachment in deadline.attachments:
+            kind, _, file_id = attachment.partition(":")
+            sender = {
+                "photo": message.answer_photo,
+                "document": message.answer_document,
+            }.get(kind)
+            if sender is None or not file_id:
+                logger.warning("Unknown deadline attachment %s", attachment)
+                continue
             try:
-                caption = (
-                    f"📎 {escape(deadline.subject)} · "
-                    f"{deadline.date:%d.%m.%Y} · {escape(attachment.name)}"
-                )
-                if attachment.file_id:
-                    sender = (
-                        message.answer_photo
-                        if attachment.media_type == "photo"
-                        else message.answer_document
-                    )
-                    await sender(attachment.file_id, caption=caption)
-                elif attachment.url:
-                    attachment_url = attachment.url
-                    if not urlsplit(attachment_url).scheme:
-                        attachment_url = f"http://{attachment_url.lstrip('/')}"
-                    url = urlsplit(attachment_url)
-                    if url.scheme not in {"http", "https"} or not url.netloc:
-                        continue
-                    await message.answer_document(
-                        URLInputFile(attachment_url, filename=attachment.name),
-                        request_timeout=20,
-                        caption=caption,
-                    )
-                else:
-                    continue
-            except (ClientError, TelegramAPIError, OSError, ValueError):
-                logger.exception(
-                    "Failed to send deadline attachment %s", attachment.name
-                )
-                if attachment.url:
-                    await message.answer(
-                        f'Не удалось прикрепить файл: '
-                        f'<a href="{escape(attachment.url)}">{escape(attachment.name)}</a>',
-                        link_preview_options=LinkPreviewOptions(is_disabled=True),
-                    )
-                else:
-                    await message.answer(
-                        f"Не удалось отправить вложение: {escape(attachment.name)}"
-                    )
+                await sender(file_id, caption=caption)
+            except TelegramAPIError:
+                logger.exception("Failed to send deadline attachment %s", attachment)
+                await message.answer(f"Не удалось отправить вложение к ДЗ: {caption}")

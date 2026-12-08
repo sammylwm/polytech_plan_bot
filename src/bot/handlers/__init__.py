@@ -14,7 +14,6 @@ from . import (
     group_setup,
     profile,
     semester,
-    session_tasks,
     week,
 )
 
@@ -34,6 +33,5 @@ work_router.include_routers(
     delete.router,
     week.router,
     semester.router,
-    session_tasks.router,
     add.router,
 )

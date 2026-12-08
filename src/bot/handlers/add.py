@@ -1,4 +1,3 @@
-import logging
 from html import escape
 from uuid import uuid4
 
@@ -12,20 +11,21 @@ from aiogram.types import (
     InlineKeyboardMarkup,
     Message,
 )
+
+from bot.api_errors import CLARIFICATION, error_text
 from bot.attachments import (
     MAX_FILE_SIZE,
     MAX_FILES,
     attachment_from_message,
-    send_attachment_links,
+    send_attachments,
 )
 from bot.identity import account_id
 from bot.preferences import group_for_account
-from .auth_errors import clear_invalid_token, invalid_token_message
+from core.api import ApiError, ApiErrorCode, DeadlineDraft, PolytechApi
+
 from .filters import LOGIN_REQUIRED
-from core.api import ApiError, DeadlinePreview, PolytechApi
 
 router = Router()
-logger = logging.getLogger(__name__)
 
 
 class AddDeadline(StatesGroup):
@@ -33,11 +33,11 @@ class AddDeadline(StatesGroup):
     waiting_for_confirmation = State()
 
 
-def deadline_details(preview: DeadlinePreview) -> str:
+def deadline_details(preview: DeadlineDraft) -> str:
     return (
         f"Предмет: {escape(preview.subject)}\n"
         f"Дата: {preview.date:%d.%m.%Y}\n"
-        f"Задание: {escape(preview.deadline)}"
+        f"Задание: {escape(preview.homework)}"
     )
 
 
@@ -72,21 +72,23 @@ async def receive_deadline(
     data = await state.get_data()
     if data.get("group") != group:
         data = {}
-    attachments = {item["unique_id"]: item for item in data.get("attachments", [])}
+    attachments: dict[str, str] = dict(data.get("attachments", {}))
     messages = album or [ms]
     for message in messages:
-        attachment = attachment_from_message(message)
-        if attachment is None:
+        found = attachment_from_message(message)
+        if found is None:
             if message.text:
                 continue
             await ms.answer(
                 "Можно прикрепить фото или документ. Отправь поддерживаемый файл либо текст дедлайна."
             )
             return
-        if attachment["size"] > MAX_FILE_SIZE:
+        attachment, size = found
+        if size > MAX_FILE_SIZE:
             await ms.answer("Файл превышает 20 МиБ. Отправь файл меньшего размера.")
             return
-        attachments[attachment["unique_id"]] = attachment
+        media = message.document or message.photo[-1]
+        attachments[media.file_unique_id] = attachment
     if len(attachments) > MAX_FILES:
         await ms.answer("К одному дедлайну можно прикрепить до 5 файлов.")
         return
@@ -94,7 +96,7 @@ async def receive_deadline(
     files = list(attachments.values())
     await state.update_data(
         group=group,
-        attachments=files,
+        attachments=attachments,
         clarification_text=data.get("clarification_text"),
     )
     text = "\n".join(
@@ -112,19 +114,16 @@ async def receive_deadline(
     try:
         preview = await api.parse(group, text)
     except ApiError as exc:
-        if await clear_invalid_token(exc):
-            await ms.answer(invalid_token_message(exc))
-            return
-        if exc.status == 422:
+        message = error_text(exc, "Не удалось обработать дедлайн")
+        if exc.code in CLARIFICATION:
             await state.update_data(group=group, clarification_text=text)
-            detail = escape(exc.detail or "Уточни предмет, дату или задание.")
-            await ms.answer(f"{detail}\nОтправь уточнение или используй /cancel.")
+            await ms.answer(f"{message}\nОтправь уточнение или используй /cancel.")
         else:
-            logger.warning("Failed to parse deadline, API status %s", exc.status)
             await ms.answer(
-                "Не удалось обработать дедлайн. Повтори сообщение позже или используй /cancel."
+                f"{message}\nПовтори сообщение позже или используй /cancel."
             )
         return
+    preview.attachments = files
 
     token = uuid4().hex
     await ms.answer(
@@ -171,22 +170,27 @@ async def confirm_deadline(
         await ms.edit_reply_markup(reply_markup=None)
         await ms.answer("Добавление дедлайна отменено.")
         return
-    preview = DeadlinePreview.model_validate(data["preview"])
+    preview = DeadlineDraft.model_validate(data["preview"])
     if preview.group != await group_for_account(account_id(ms, callback.from_user.id)):
         await state.clear()
         await ms.answer("Группа изменилась. Начни добавление заново: /deadline.")
         return
-    attachments = (
-        [] if callback.data.startswith("add_text:") else data.get("attachments", [])
-    )
+    if callback.data.startswith("add_text:"):
+        preview.attachments = []
     try:
-        result = await api.confirm(preview, attachments)
+        result = await api.create(preview)
     except ApiError as exc:
-        if await clear_invalid_token(exc):
-            await ms.answer(invalid_token_message(exc))
+        message = error_text(exc, "Не удалось сохранить дедлайн")
+        if exc.code in {
+            ApiErrorCode.SUBJECT_NOT_FOUND,
+            ApiErrorCode.GROUP_NOT_FOUND,
+            ApiErrorCode.TEACHER_NOT_FOUND,
+        }:
+            await state.clear()
+            await ms.edit_reply_markup(reply_markup=None)
+            await ms.answer(f"{message}\nНачни добавление заново: /deadline.")
             return
-        if attachments and exc.status in {409, 413, 422}:
-            detail = escape(exc.detail or "API отклонил вложения.")
+        if preview.attachments and exc.code == ApiErrorCode.VALIDATION:
             token = data["confirmation_token"]
             await ms.edit_reply_markup(
                 reply_markup=InlineKeyboardMarkup(
@@ -204,24 +208,17 @@ async def confirm_deadline(
                 )
             )
             await ms.answer(
-                f"{detail}\nМожно сохранить только текст или начать заново через /deadline."
+                "Сервис не принял вложения. Можно сохранить только текст "
+                "или начать заново через /deadline."
             )
             return
-        logger.warning("Failed to confirm deadline, API status %s", exc.status)
-        await ms.answer(
-            "Не удалось сохранить дедлайн. Нажми «Подтвердить» позже или используй /cancel."
-        )
+        await ms.answer(f"{message}\nНажми «Подтвердить» позже или используй /cancel.")
         return
 
     await state.clear()
     await ms.edit_reply_markup(reply_markup=None)
-    title = {
-        "created": "Дедлайн добавлен.",
-        "updated": "Дедлайн обновлён.",
-        "unchanged": "Такой дедлайн уже есть у твоей группы.",
-    }[result.status]
-    await ms.answer(f"{title}\n{deadline_details(result.deadline)}")
-    await send_attachment_links(ms, [result.deadline])
+    await ms.answer(f"Дедлайн добавлен.\n{deadline_details(result)}")
+    await send_attachments(ms, [result])
 
 
 @router.message(StateFilter(AddDeadline))

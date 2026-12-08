@@ -80,7 +80,7 @@ class SemesterTests(unittest.IsolatedAsyncioTestCase):
         api.schedule.side_effect = ApiError(503)
         with (
             patch("bot.handlers.semester.group_for_account", return_value="261-329"),
-            self.assertLogs("bot.handlers.semester", level="ERROR"),
+            self.assertLogs("bot.api_errors", level="WARNING"),
         ):
             await command_semester(message, CommandObject(command="semester"), api)
         message.answer_rich.assert_not_called()

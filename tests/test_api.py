@@ -1,16 +1,11 @@
 import unittest
 from datetime import date
-from io import BytesIO
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
-from core.api import (
-    ApiError,
-    DeadlinePreview,
-    PolytechApi,
-    SessionTaskDraft,
-    SessionTaskText,
-)
+from aiohttp import ClientError
+
+from core.api import ApiError, ApiErrorCode, DeadlineDraft, PolytechApi
 
 
 class ApiTests(unittest.IsolatedAsyncioTestCase):
@@ -19,11 +14,12 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
         self.request = self.session.request
         self.api = PolytechApi(self.session, "https://example.com/api/")
         self.day = date(2026, 11, 19)
-        self.preview = {
+        self.deadline = {
             "group": "261-329",
             "date": "2026-11-19",
             "subject": "Физика",
-            "deadline": "Сдать отчёт",
+            "homework": "Сдать отчёт",
+            "attachments": ["photo:abc", "document:def"],
         }
 
     def respond(self, body, status=200):
@@ -53,126 +49,97 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
             headers={"X-Bot-Secret": "s"},
         )
 
-    async def test_schedule_and_deadlines_use_explicit_inclusive_ranges(self):
+    async def test_schedule_converts_lessons(self):
         params = {"group": "261-329", "start": "2026-11-19", "end": "2026-11-19"}
-        self.respond({"lessons": [], "deadlines": []})
+        self.respond(
+            {
+                "lessons": [
+                    {
+                        "subject": "Физика",
+                        "pair": 2,
+                        "pair_time": {"start": "10:40", "end": "12:10"},
+                        "rooms": ["Н-405"],
+                        "weekday": 4,
+                        "date_lesson": "2026-11-19",
+                    }
+                ]
+            }
+        )
         result = await self.api.schedule("261-329", self.day, self.day)
-        self.assertEqual(result.lessons, [])
         self.request.assert_called_with(
             "GET", "https://example.com/api/schedule/", params=params
         )
+        lesson = result.lessons[0]
+        self.assertEqual(lesson["start"], "10:40")
+        self.assertEqual(lesson["end"], "12:10")
+        self.assertEqual(lesson["date"], "2026-11-19")
+        self.assertEqual(lesson["weekday"], 4)
 
-        self.respond([{"id": 42, **self.preview}])
+    async def test_deadlines_parse_create_delete(self):
+        params = {"group": "261-329", "start": "2026-11-19", "end": "2026-11-19"}
+        self.respond([{"id": 42, **self.deadline}])
         result = await self.api.deadlines("261-329", self.day, self.day)
-        self.assertEqual(result[0].date, self.day)
+        self.assertEqual(result[0].attachments, ["photo:abc", "document:def"])
         self.request.assert_called_with(
-            "GET", "https://example.com/api/deadline/", params=params
+            "GET", "https://example.com/api/deadlines/", params=params
         )
 
-    async def test_parse_confirm_and_delete_use_documented_payloads(self):
-        self.respond(self.preview)
-        preview = await self.api.parse("261-329", "Сдать отчёт")
+        self.respond({"subject": "Физика", "date": "2026-11-19", "homework": "Отчёт"})
+        draft = await self.api.parse("261-329", "Сдать отчёт")
+        self.assertEqual(draft.group, "261-329")
+        self.assertEqual(draft.attachments, [])
         self.request.assert_called_with(
             "POST",
-            "https://example.com/api/deadline/parse/",
+            "https://example.com/api/deadlines/parse/",
             json={"group": "261-329", "text": "Сдать отчёт"},
         )
 
-        self.respond({"status": "created", "deadline": {"id": 42, **self.preview}})
-        result = await self.api.confirm(preview)
-        self.assertEqual(result.deadline.id, 42)
+        self.respond({"id": 42, **self.deadline}, status=201)
+        saved = await self.api.create(DeadlineDraft.model_validate(self.deadline))
+        self.assertEqual(saved.id, 42)
         self.request.assert_called_with(
-            "POST", "https://example.com/api/deadline/confirm/", json=self.preview
+            "POST", "https://example.com/api/deadlines/", json=self.deadline
         )
 
-        self.respond({"detail": "Запись удалена"})
+        self.respond(None, status=204)
         await self.api.delete(42)
         self.request.assert_called_with(
-            "DELETE", "https://example.com/api/deadline/", params={"id": 42}
+            "DELETE", "https://example.com/api/deadlines/42/"
         )
 
-    async def test_preserves_api_error_status_and_detail(self):
-        self.respond({"detail": "Уточни предмет"}, status=422)
+    async def test_known_errors_are_resolved(self):
+        cases = [
+            (404, "Группа не найдена", ApiErrorCode.GROUP_NOT_FOUND),
+            (
+                404,
+                "Расписание для группы ещё не опубликовано",
+                ApiErrorCode.SCHEDULE_NOT_READY,
+            ),
+            (502, "Сервис расписания недоступен", ApiErrorCode.UPSTREAM_UNAVAILABLE),
+            (404, "Дедлайн не найден", ApiErrorCode.DEADLINE_NOT_FOUND),
+            (503, "AI-сервис не настроен", ApiErrorCode.AI_NOT_CONFIGURED),
+            (500, "boom", ApiErrorCode.UNKNOWN),
+        ]
+        for status, detail, code in cases:
+            self.respond({"detail": detail}, status=status)
+            with self.assertRaises(ApiError) as caught:
+                await self.api.parse("261-329", "Сдать отчёт")
+            self.assertEqual(caught.exception.status, status)
+            self.assertEqual(caught.exception.detail, detail)
+            self.assertEqual(caught.exception.code, code)
+
+    async def test_validation_and_network_errors(self):
+        self.respond({"detail": [{"loc": ["query", "group"]}]}, status=422)
         with self.assertRaises(ApiError) as caught:
-            await self.api.parse("261-329", "Сдать отчёт")
-        self.assertEqual(caught.exception.status, 422)
-        self.assertEqual(caught.exception.detail, "Уточни предмет")
+            await self.api.deadlines("bad", self.day, self.day)
+        self.assertEqual(caught.exception.code, ApiErrorCode.VALIDATION)
 
-    async def test_session_tasks_use_grouped_responses_and_distinct_post_payloads(self):
-        period = {"group": "261-329", "semester": "2026-2"}
-        task = {
-            **period,
-            "id": 42,
-            "subject": "Физика",
-            "text": "Сдать отчёт",
-            "due_date": "2026-12-20",
-        }
-        subject = {"subject": "Физика", "text": "1. Сдать отчёт", "tasks": [task]}
-        self.respond([subject])
-        result = await self.api.session_tasks(**period)
-        self.assertEqual(result[0].text, subject["text"])
-        self.assertEqual(result[0].tasks[0].id, 42)
-        self.assertEqual(result[0].tasks[0].due_date, date(2026, 12, 20))
-        self.request.assert_called_with(
-            "GET", "https://example.com/api/session-task/", params=period
-        )
+        self.respond({"lessons": "oops"})
+        with self.assertRaises(ApiError) as caught:
+            await self.api.schedule("261-329", self.day, self.day)
+        self.assertEqual(caught.exception.code, ApiErrorCode.INVALID_RESPONSE)
 
-        payload = {**period, "text": "По физике сдать отчёт до 20 декабря"}
-        self.respond(subject, status=201)
-        parsed = await self.api.add_session_tasks_from_text(SessionTaskText(**payload))
-        self.assertEqual(parsed, result[0])
-        self.request.assert_called_with(
-            "POST", "https://example.com/api/session-task/", json=payload
-        )
-
-        self.respond(task, status=201)
-        draft = SessionTaskDraft.model_validate(task)
-        saved = await self.api.add_session_task(draft)
-        self.assertEqual(saved, parsed.tasks[0])
-        self.request.assert_called_with(
-            "POST",
-            "https://example.com/api/session-task/",
-            json={key: value for key, value in task.items() if key != "id"},
-        )
-
-    async def test_confirmation_sends_repeated_multipart_fields(self):
-        self.respond(
-            {
-                "status": "created",
-                "deadline": {
-                    "id": 42,
-                    **self.preview,
-                    "attachments": [
-                        {"name": "a.pdf", "size": 3, "url": "https://example.com/a"}
-                    ],
-                },
-            }
-        )
-        preview = DeadlinePreview.model_validate(self.preview)
-        result = await self.api.confirm(
-            preview,
-            [
-                ("a.pdf", "application/pdf", BytesIO(b"abc")),
-                ("b.txt", "text/plain", BytesIO(b"def")),
-            ],
-        )
-        self.assertEqual(result.deadline.attachments[0].name, "a.pdf")
-        args, kwargs = self.request.call_args
-        self.assertEqual(args, ("POST", "https://example.com/api/deadline/confirm/"))
-        multipart = kwargs["data"]()
-        self.assertTrue(
-            multipart.headers["Content-Type"].startswith("multipart/form-data;")
-        )
-        writer = AsyncMock()
-        await multipart.write(writer)
-        body = b"".join(call.args[0] for call in writer.write.await_args_list)
-        self.assertEqual(body.count(b'name="attachments"'), 2)
-        for field in (
-            b'name="group"',
-            b'name="date"',
-            b'name="subject"',
-            b'name="deadline"',
-            b"abc",
-            b"def",
-        ):
-            self.assertIn(field, body)
+        self.request.side_effect = ClientError()
+        with self.assertRaises(ApiError) as caught:
+            await self.api.schedule("261-329", self.day, self.day)
+        self.assertEqual(caught.exception.code, ApiErrorCode.NETWORK)

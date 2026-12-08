@@ -41,7 +41,12 @@ async def send_reminders(bot: Bot, api: PolytechApi) -> None:
                     {"date": today.isoformat(), "lessons": schedule.lessons},
                 )
             except ApiError as exc:
-                logger.exception("Failed to fetch schedule for group %s", group)
+                logger.warning(
+                    "Failed to fetch schedule for group %s: %s (%s)",
+                    group,
+                    exc.code,
+                    exc.status,
+                )
                 messages_by_group[identity_key] = None
         message = messages_by_group[identity_key]
         if message is None:
