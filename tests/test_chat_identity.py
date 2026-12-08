@@ -5,11 +5,12 @@ from unittest.mock import AsyncMock, patch
 
 from aiogram.types import Chat, Message, User
 
-from bot.handlers.authorization import receive_password
 from bot.handlers.deadline_buttons import show_schedule_deadlines
 from bot.handlers.filters import UnregisteredUser
 from bot.identity import account_id
 from bot.preferences import ProfileSettings, preferences
+from bot.web_login import wait_login
+from core.api import LoginLink, LoginStatus
 
 
 def message(chat_id, chat_type, sender=123):
@@ -47,19 +48,21 @@ class ChatIdentityTests(unittest.IsolatedAsyncioTestCase):
                 preferences, "profile", side_effect=[None, profile, None]
             ) as load,
             patch.object(preferences, "set_credentials") as save,
-            patch.object(Message, "answer", new_callable=AsyncMock),
+            patch.object(Message, "edit_reply_markup", new_callable=AsyncMock),
+            patch("bot.web_login.POLL_INTERVAL", 0),
         ):
             self.assertTrue(await checker(member))
-            state = AsyncMock()
-            state.get_data.return_value = {"login": "student"}
             api = AsyncMock()
-            api.authenticate.return_value = SimpleNamespace(
-                group="261-329", fio="Иван Иванов"
+            api.login_status.return_value = LoginStatus(
+                status="ready", group="261-329", fio="Иван Иванов"
             )
-            await receive_password(member, state, api)
+            success = AsyncMock()
+            link = LoginLink(id="t", login_url="https://x/login?s=t", expires_in=600)
+            await wait_login(member, api, -100456, link, success)
             self.assertFalse(await checker(another_member))
             self.assertTrue(await checker(private))
-        api.authenticate.assert_awaited_once_with("student", "261-329")
+        api.login_status.assert_awaited_once_with("t")
+        success.assert_awaited_once()
         save.assert_awaited_once_with(-100456, "261-329", "Иван Иванов")
         self.assertEqual(
             [call.args[0] for call in load.await_args_list], [-100456, -100456, 123]

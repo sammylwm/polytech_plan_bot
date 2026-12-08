@@ -4,7 +4,7 @@ from aiogram.types import Message
 from bot.identity import account_id
 from bot.preferences import preferences
 
-LOGIN_REQUIRED = "Сначала войди через личный кабинет: отправь /start и введи логин и пароль."
+LOGIN_REQUIRED = "Сначала войди через личный кабинет: отправь /login."
 
 
 class UnregisteredUser(Filter):

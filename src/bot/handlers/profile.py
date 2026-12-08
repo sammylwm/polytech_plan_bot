@@ -18,15 +18,15 @@ from aiogram.types import (
 
 from bot.identity import account_id
 from bot.preferences import ProfileSettings, preferences
+from bot.web_login import start_web_login
+from core.api import AuthResult, PolytechApi
+
 from .filters import LOGIN_REQUIRED
-from core.api import ApiError, PolytechApi
 
 router = Router()
 
 
 class Profile(StatesGroup):
-    waiting_for_login = State()
-    waiting_for_password = State()
     waiting_for_time = State()
 
 
@@ -79,8 +79,14 @@ async def command_profile(ms: Message):
     await ms.answer_rich(render_profile(profile))
 
 
+async def show_changed_profile(ms: Message, result: AuthResult) -> None:
+    profile = await preferences.profile(account_id(ms, ms.chat.id))
+    if profile is not None:
+        await ms.answer_rich(render_profile(profile))
+
+
 @router.callback_query(F.data.startswith("profile:"))
-async def profile_action(cb: CallbackQuery, state: FSMContext):
+async def profile_action(cb: CallbackQuery, state: FSMContext, api: PolytechApi):
     _, action, owner = (cb.data or "").split(":", 2)
     if owner != str(account_id(cb.message, cb.from_user.id)):
         await cb.answer(
@@ -101,16 +107,13 @@ async def profile_action(cb: CallbackQuery, state: FSMContext):
         await cb.answer(LOGIN_REQUIRED, show_alert=True)
         return
     if action == "group":
-        await state.set_state(Profile.waiting_for_login)
         await cb.answer()
-        await cb.message.answer_rich(
-            InputRichMessage(
-                markdown=(
-                    "# 🔐 Изменить аккаунт\n\n"
-                    "Отправь логин, затем пароль.\n\n"
-                    "Отмена: /cancel"
-                )
-            )
+        await start_web_login(
+            cb.message,
+            api,
+            profile.telegram_id,
+            cb.from_user.id,
+            show_changed_profile,
         )
     elif action == "time":
         await state.set_state(Profile.waiting_for_time)
@@ -127,62 +130,6 @@ async def profile_action(cb: CallbackQuery, state: FSMContext):
         await cb.message.answer_rich(render_profile(profile))
     else:
         await cb.answer()
-
-
-@router.message(Profile.waiting_for_login, Command("cancel"))
-async def cancel_group_change(ms: Message, state: FSMContext):
-    await state.clear()
-    await ms.answer("Изменение группы отменено. Профиль: /profile")
-
-
-@router.message(Profile.waiting_for_login)
-async def change_login(ms: Message, state: FSMContext):
-    if ms.from_user is None:
-        return
-    login = (ms.text or "").strip()
-    if not login:
-        await ms.answer("Отправь логин. Отмена: /cancel")
-        return
-    profile = await preferences.profile(account_id(ms, ms.from_user.id))
-    if profile is None:
-        await state.clear()
-        await ms.answer(LOGIN_REQUIRED)
-        return
-    await state.update_data(login=login)
-    await state.set_state(Profile.waiting_for_password)
-    await ms.answer("Теперь отправь пароль. Отмена: /cancel")
-
-
-@router.message(Profile.waiting_for_password, Command("cancel"))
-async def cancel_password_change(ms: Message, state: FSMContext):
-    await state.clear()
-    await ms.answer("Изменение аккаунта отменено. Профиль: /profile")
-
-
-@router.message(Profile.waiting_for_password)
-async def change_password(ms: Message, state: FSMContext, api: PolytechApi):
-    if ms.from_user is None:
-        return
-    profile = await preferences.profile(account_id(ms, ms.from_user.id))
-    if profile is None:
-        await state.clear()
-        await ms.answer(LOGIN_REQUIRED)
-        return
-    data = await state.get_data()
-    try:
-        result = await api.authenticate(data.get("login", ""), ms.text or "")
-    except ApiError as exc:
-        if exc.status in (400, 401, 403, 422):
-            await state.set_state(Profile.waiting_for_login)
-            await ms.answer("Логин или пароль неверны. Отправь логин ещё раз.")
-            return
-        await ms.answer("Не удалось связаться с сервисом авторизации. Попробуй позже.")
-        return
-    group = str(result.group)
-    await preferences.set_credentials(profile.telegram_id, group, result.fio)
-    profile = replace(profile, group=group, fio=result.fio)
-    await state.clear()
-    await ms.answer_rich(render_profile(profile))
 
 
 @router.message(Profile.waiting_for_time, Command("cancel"))

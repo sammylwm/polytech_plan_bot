@@ -20,6 +20,8 @@ class BotConfig(ConfigBase):
 class ApiConfig(ConfigBase):
     model_config = SettingsConfigDict(env_prefix="API_")
     path: str = "http://localhost:8000"
+    auth_path: str = ""
+    bot_secret: SecretStr = SecretStr("")
 
 
 class DatabaseConfig(ConfigBase):

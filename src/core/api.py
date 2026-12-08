@@ -1,5 +1,5 @@
-from datetime import date
 import json
+from datetime import date
 from typing import Literal
 
 from aiohttp import ClientError, ClientSession, FormData
@@ -50,6 +50,18 @@ class AuthResult(BaseModel):
     fio: str
 
 
+class LoginLink(BaseModel):
+    id: str
+    login_url: str
+    expires_in: int
+
+
+class LoginStatus(BaseModel):
+    status: Literal["pending", "ready", "failed", "expired"]
+    fio: str | None = None
+    group: str | None = None
+
+
 class SessionTaskText(BaseModel):
     group: str
     semester: str
@@ -72,14 +84,28 @@ class SessionSubject(BaseModel):
 
 
 class PolytechApi:
-    def __init__(self, session: ClientSession, base_url: str):
+    def __init__(
+        self,
+        session: ClientSession,
+        base_url: str,
+        auth_url: str = "",
+        bot_secret: str = "",
+    ):
         self.session = session
-        self.base_url = base_url.rstrip("/").removesuffix("/api") + "/api"
+        self.base_url = self.api_root(base_url)
+        self.auth_url = self.api_root(auth_url or base_url)
+        self.bot_secret = bot_secret
 
-    async def request(self, method: str, path: str, response_type, **kwargs):
+    @staticmethod
+    def api_root(url: str) -> str:
+        return url.rstrip("/").removesuffix("/api") + "/api"
+
+    async def request(
+        self, method: str, path: str, response_type, base: str | None = None, **kwargs
+    ):
         try:
             async with self.session.request(
-                method, self.base_url + path, **kwargs
+                method, (base or self.base_url) + path, **kwargs
             ) as response:
                 if not response.ok:
                     try:
@@ -99,12 +125,23 @@ class PolytechApi:
         except (ClientError, TimeoutError, ValueError) as exc:
             raise ApiError(0) from exc
 
-    async def authenticate(self, login: str, password: str) -> AuthResult:
+    async def create_login(self, owner: int, user_id: int | None) -> LoginLink:
         return await self.request(
             "POST",
-            "/user/auth/",
-            AuthResult,
-            json={"login": login, "password": password},
+            "/auth/sessions/",
+            LoginLink,
+            base=self.auth_url,
+            json={"owner": owner, "user_id": user_id},
+            headers={"X-Bot-Secret": self.bot_secret},
+        )
+
+    async def login_status(self, login_id: str) -> LoginStatus:
+        return await self.request(
+            "GET",
+            f"/auth/sessions/{login_id}/",
+            LoginStatus,
+            base=self.auth_url,
+            headers={"X-Bot-Secret": self.bot_secret},
         )
 
     @staticmethod

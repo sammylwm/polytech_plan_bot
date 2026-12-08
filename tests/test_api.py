@@ -31,15 +31,26 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
             ok=status < 400, status=status, json=AsyncMock(return_value=body)
         )
 
-    async def test_authentication_uses_trailing_slash_and_returns_group_and_fio(self):
-        self.respond({"fio": "Иван Иванов", "group": "261-329"})
-        result = await self.api.authenticate("student", "secret")
-        self.assertEqual(result.fio, "Иван Иванов")
-        self.assertEqual(result.group, "261-329")
+    async def test_web_login_uses_auth_api_and_bot_secret(self):
+        api = PolytechApi(
+            self.session, "https://example.com/api/", "https://auth.example.com", "s"
+        )
+        self.respond({"id": "t", "login_url": "https://x/login?s=t", "expires_in": 600})
+        link = await api.create_login(-100, None)
+        self.assertEqual(link.id, "t")
         self.request.assert_called_with(
             "POST",
-            "https://example.com/api/user/auth/",
-            json={"login": "student", "password": "secret"},
+            "https://auth.example.com/api/auth/sessions/",
+            json={"owner": -100, "user_id": None},
+            headers={"X-Bot-Secret": "s"},
+        )
+        self.respond({"status": "ready", "fio": "Иван Иванов", "group": "261-329"})
+        result = await api.login_status("t")
+        self.assertEqual(result.group, "261-329")
+        self.request.assert_called_with(
+            "GET",
+            "https://auth.example.com/api/auth/sessions/t/",
+            headers={"X-Bot-Secret": "s"},
         )
 
     async def test_schedule_and_deadlines_use_explicit_inclusive_ranges(self):

@@ -39,7 +39,12 @@ async def poll(dp: Dispatcher, bot: Bot):
         ClientSession(timeout=ClientTimeout(total=120)) as session,
         bot.context(),
     ):
-        api = PolytechApi(session, config.api.path)
+        api = PolytechApi(
+            session,
+            config.api.path,
+            config.api.auth_path,
+            config.api.bot_secret.get_secret_value(),
+        )
         tasks = (
             asyncio.create_task(run_reminders(bot, api)),
             asyncio.create_task(run_group_setup(bot)),
