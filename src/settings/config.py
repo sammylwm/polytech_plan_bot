@@ -1,51 +1,24 @@
 from pathlib import Path
 
-from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from sqlalchemy import URL
 
-env_path = Path(__file__).parent / ".env"
+from settings.app import AppConfig
+from settings.core import CoreConfig
+
+CURRENT_DIR = Path(__file__).resolve().parent
 
 
-class ConfigBase(BaseSettings):
+class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=str(env_path), env_file_encoding="utf-8", extra="ignore"
+        env_file=(
+            CURRENT_DIR / "template.env",
+            CURRENT_DIR / ".env",
+        ),  # можно по умолчанию поставить значения в template.env и не переопределять в .env
+        env_prefix="APP__",
+        env_nested_delimiter="__",
     )
+    app: AppConfig = AppConfig()
+    core: CoreConfig = CoreConfig()
 
 
-class BotConfig(ConfigBase):
-    token: SecretStr = SecretStr("")
-
-
-class ApiConfig(ConfigBase):
-    model_config = SettingsConfigDict(env_prefix="API_")
-    path: str = "http://localhost:8000"
-    auth_path: str = ""
-    bot_secret: SecretStr = SecretStr("")
-
-
-class DatabaseConfig(ConfigBase):
-    model_config = SettingsConfigDict(env_prefix="POSTGRES_")
-    db: str = "vvpd_bot"
-    host: str = "localhost"
-    user: str = "vvpd_bot"
-    password: SecretStr = SecretStr("")
-
-    @property
-    def url(self) -> URL:
-        return URL.create(
-            "postgresql+asyncpg",
-            username=self.user,
-            password=self.password.get_secret_value(),
-            host=self.host,
-            database=self.db,
-        )
-
-
-class Config(BaseSettings):
-    bot: BotConfig = BotConfig()
-    api: ApiConfig = ApiConfig()
-    database: DatabaseConfig = DatabaseConfig()
-
-
-config = Config()
+settings = Settings()
